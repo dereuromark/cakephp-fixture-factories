@@ -875,6 +875,10 @@ abstract class BaseFactory
             foreach ($factories as $appended) {
                 $contested = $contested || $appended->getTable() !== $target;
             }
+            // Cake classifies a belongsTo whose target is the saving table as
+            // a child association. Saving it after the insert leaves its FK
+            // unset in the database, even though the entity gets it in memory.
+            $contested = $contested || ($association instanceof BelongsTo && $association->getSource() === $target);
 
             $associationId = spl_object_id($association);
             if (isset($routed[$associationId])) {

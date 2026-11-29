@@ -10,6 +10,7 @@ use Cake\Event\EventInterface;
 use Cake\TestSuite\TestCase;
 use CakephpFixtureFactories\ORM\FactoryTableRegistry;
 use CakephpFixtureFactories\Test\Factory\AddressFactory;
+use CakephpFixtureFactories\Test\Factory\ArticleFactory;
 use CakephpFixtureFactories\Test\Factory\AuthorFactory;
 use CakephpFixtureFactories\Test\Factory\BillFactory;
 use CakephpFixtureFactories\Test\Factory\CityFactory;
@@ -37,6 +38,48 @@ class AssociatedBehaviorListeningTest extends TestCase
             ->save();
 
         $this->assertSame('Some-Country', $city->get('country')->get('slug'));
+    }
+
+    public function testSelfReferencingBelongsToPersistsForeignKey(): void
+    {
+        $author = $this->selfReferencingAuthorFactory()->save();
+        $parent = $author->get('parent_author');
+
+        $this->assertSame($parent->get('id'), $author->get('business_address_id'));
+        $this->assertSame(
+            $parent->get('id'),
+            AuthorFactory::table()->get($author->get('id'))->get('business_address_id'),
+        );
+    }
+
+    public function testNestedSelfReferencingBelongsToPersistsForeignKey(): void
+    {
+        $article = ArticleFactory::new()->with('Authors', $this->selfReferencingAuthorFactory())->save();
+        $author = $article->get('authors')[0];
+
+        $this->assertSame(
+            $author->get('parent_author')->get('id'),
+            AuthorFactory::table()->get($author->get('id'))->get('business_address_id'),
+        );
+    }
+
+    public function testSelfReferencingBelongsToWithDifferentListeningStillRoutes(): void
+    {
+        $parentFactory = AuthorFactory::new()->listeningToModelEvents('Model.beforeSave');
+        $parentFactory->getTable()->getEventManager()->on(
+            'Model.beforeSave',
+            function (EventInterface $event, EntityInterface $entity): void {
+                $entity->set('biography', 'Parent listener ran');
+            },
+        );
+        $author = $this->selfReferencingAuthorFactory($parentFactory)->save();
+        $parent = AuthorFactory::table()->get($author->get('parent_author')->get('id'));
+
+        $this->assertSame('Parent listener ran', $parent->get('biography'));
+        $this->assertSame(
+            $parent->get('id'),
+            AuthorFactory::table()->get($author->get('id'))->get('business_address_id'),
+        );
     }
 
     public function testBelongsToFactoryIgnoresBehaviorsByDefault(): void
@@ -199,5 +242,17 @@ class AssociatedBehaviorListeningTest extends TestCase
             ->save();
 
         $this->assertSame(1, $count);
+    }
+
+    private function selfReferencingAuthorFactory(?AuthorFactory $parent = null): AuthorFactory
+    {
+        $factory = AuthorFactory::new();
+        // Reuse a nullable column so the self-reference needs no additional schema.
+        $factory->getTable()->belongsTo('ParentAuthor', [
+            'className' => 'Authors',
+            'foreignKey' => 'business_address_id',
+        ]);
+
+        return $factory->with('ParentAuthor', $parent ?? AuthorFactory::new());
     }
 }

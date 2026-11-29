@@ -300,6 +300,8 @@ Listening set in the associated factory's `configure()` applies the same way, so
 
 The same holds for `listeningToModelEvents()`. A `belongsToMany` target is saved through the table the association already resolved to, so save the associated entities first and pass them in, or use a global behavior.
 
+A self-referencing `belongsTo` also keeps its original target when routing would make the source and target the same table instance. This preserves CakePHP's parent-before-child save order and persists the foreign key. Use a global behavior if the original target needs behavior events; routing still applies when the associated factory uses a different table instance, for example with different listening settings.
+
 You can also declare a behavior globally — useful for behaviors that touch many tables and need to populate not-nullable fields. Configure global behaviors via `FixtureFactories.testFixtureGlobalBehaviors`. The root table must already listen for the behavior:
 
 ```php
